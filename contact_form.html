@@ -1,0 +1,272 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Contact Form</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 600px;
+      margin: 20px auto;
+      padding: 0 20px;
+    }
+    .form-group {
+      margin-bottom: 15px;
+    }
+    label {
+      display: block;
+      margin-bottom: 5px;
+      font-weight: bold;
+    }
+    input[type="text"],
+    input[type="email"],
+    input[type="tel"],
+    textarea,
+    select {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      box-sizing: border-box;
+    }
+    textarea {
+      height: 100px;
+      resize: vertical;
+    }
+    .radio-group, .dropdown-group {
+      margin-bottom: 15px;
+    }
+    .error {
+      color: red;
+      font-size: 0.9em;
+      display: none;
+      margin-top: 5px;
+    }
+    input:invalid, textarea:invalid, select:invalid {
+      border-color: red;
+    }
+    #preview {
+      margin-top: 20px;
+      padding: 10px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      display: none;
+    }
+    #preview h3 {
+      margin-top: 0;
+    }
+    button {
+      padding: 10px 20px;
+      background-color: #007bff;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    button:hover {
+      background-color: #0056b3;
+    }
+    @media (max-width: 600px) {
+      body {
+        padding: 0 10px;
+      }
+      button {
+        width: 100%;
+        margin-bottom: 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <h1>Contact Us</h1>
+  <form id="contactForm" action="/submit" method="POST" onsubmit="return validateForm(event)">
+    <div class="form-group">
+      <label for="name">Name *</label>
+      <input type="text" id="name" name="name" required>
+      <span id="nameError" class="error">Please enter your name.</span>
+    </div>
+    <div class="form-group">
+      <label for="email">Email *</label>
+      <input type="email" id="email" name="email" required pattern="[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$">
+      <span id="emailError" class="error">Please enter a valid email address (e.g., user@domain.com).</span>
+    </div>
+    <div class="form-group">
+      <label for="phone">Phone Number *</label>
+      <input type="tel" id="phone" name="phone" required pattern="\d{10}" title="Phone number must be exactly 10 digits">
+      <span id="phoneError" class="error">Please enter a 10-digit phone number (e.g., 1234567890).</span>
+    </div>
+    <div class="form-group">
+      <label for="message">Message *</label>
+      <textarea id="message" name="message" required></textarea>
+      <span id="messageError" class="error">Please enter a message.</span>
+    </div>
+    <div class="radio-group">
+      <label>Preferred Contact Method *</label>
+      <input type="radio" id="contactEmail" name="contactMethod" value="Email" required>
+      <label for="contactEmail">Email</label>
+      <input type="radio" id="contactPhone" name="contactMethod" value="Phone">
+      <label for="contactPhone">Phone</label>
+      <input type="radio" id="contactBoth" name="contactMethod" value="Both">
+      <label for="contactBoth">Both</label>
+      <span id="contactMethodError" class="error">Please select a contact method.</span>
+    </div>
+    <div class="dropdown-group">
+      <label for="inquiryType">Inquiry Type *</label>
+      <select id="inquiryType" name="inquiryType" required>
+        <option value="" disabled selected>Select an option</option>
+        <option value="General Inquiry">General Inquiry</option>
+        <option value="Support Request">Support Request</option>
+        <option value="Feedback">Feedback</option>
+      </select>
+      <span id="inquiryTypeError" class="error">Please select an inquiry type.</span>
+    </div>
+    <button type="button" onclick="previewForm()">Preview</button>
+    <button type="submit">Submit</button>
+  </form>
+
+  <div id="preview">
+    <h3>Form Preview</h3>
+    <p><strong>Name:</strong> <span id="previewName"></span></p>
+    <p><strong>Email:</strong> <span id="previewEmail"></span></p>
+    <p><strong>Phone:</strong> <span id="previewPhone"></span></p>
+    <p><strong>Message:</strong> <span id="previewMessage"></span></p>
+    <p><strong>Contact Method:</strong> <span id="previewContactMethod"></span></p>
+    <p><strong>Inquiry Type:</strong> <span id="previewInquiryType"></span></p>
+  </div>
+
+  <script>
+    function validateForm(event) {
+      event.preventDefault();
+      let isValid = true;
+
+      // Reset error messages
+      document.querySelectorAll('.error').forEach(error => error.style.display = 'none');
+
+      // Name validation
+      const name = document.getElementById('name').value.trim();
+      if (!name) {
+        document.getElementById('nameError').style.display = 'block';
+        isValid = false;
+      }
+
+      // Email validation
+      const email = document.getElementById('email').value.trim();
+      const emailPattern = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
+      if (!emailPattern.test(email)) {
+        document.getElementById('emailError').style.display = 'block';
+        isValid = false;
+      }
+
+      // Phone validation
+      const phone = document.getElementById('phone').value.trim();
+      const phonePattern = /^\d{10}$/;
+      if (!phonePattern.test(phone)) {
+        document.getElementById('phoneError').style.display = 'block';
+        isValid = false;
+      }
+
+      // Message validation
+      const message = document.getElementById('message').value.trim();
+      if (!message) {
+        document.getElementById('messageError').style.display = 'block';
+        isValid = false;
+      }
+
+      // Contact method validation
+      const contactMethod = document.querySelector('input[name="contactMethod"]:checked');
+      if (!contactMethod) {
+        document.getElementById('contactMethodError').style.display = 'block';
+        isValid = false;
+      }
+
+      // Inquiry type validation
+      const inquiryType = document.getElementById('inquiryType').value;
+      if (!inquiryType) {
+        document.getElementById('inquiryTypeError').style.display = 'block';
+        isValid = false;
+      }
+
+      if (isValid) {
+        // Simulate form submission (replace with actual server endpoint)
+        console.log('Form submitted:', { name, email, phone, message, contactMethod: contactMethod?.value, inquiryType });
+        alert('Form submitted successfully!');
+        document.getElementById('contactForm').reset();
+        document.getElementById('preview').style.display = 'none';
+      }
+
+      return isValid;
+    }
+
+    function previewForm() {
+      const name = document.getElementById('name').value.trim();
+      const email = document.getElementById('email').value.trim();
+      const phone = document.getElementById('phone').value.trim();
+      const message = document.getElementById('message').value.trim();
+      const contactMethod = document.querySelector('input[name="contactMethod"]:checked')?.value || 'Not selected';
+      const inquiryType = document.getElementById('inquiryType').value || 'Not selected';
+
+      // Update preview
+      document.getElementById('previewName').textContent = name || 'Not provided';
+      document.getElementById('previewEmail').textContent = email || 'Not provided';
+      document.getElementById('previewPhone').textContent = phone || 'Not provided';
+      document.getElementById('previewMessage').textContent = message || 'Not provided';
+      document.getElementById('previewContactMethod').textContent = contactMethod;
+      document.getElementById('previewInquiryType').textContent = inquiryType;
+
+      // Display preview
+      document.getElementById('preview').style.display = 'block';
+
+      // Update URL with GET parameters (simulating GET method for preview)
+      const params = new URLSearchParams({
+        name,
+        email,
+        phone,
+        message,
+        contactMethod,
+        inquiryType
+      });
+      history.replaceState(null, '', `?${params.toString()}`);
+    }
+  </script>
+</body>
+</html>
